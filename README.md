@@ -209,3 +209,7 @@ archminimal-hypr/
 ├── privacy/                  its polkit rule
 └── Makefile
 ```
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).

@@ -17,6 +17,7 @@
 ### Changed
 - Renamed `hyprland` → `archminimal-hypr` (on GitHub: history kept, old URLs redirect); README clone path
   and file tree follow
+- Apache-2.0 license: LICENSE file, linked from the README
 
 ### Fixed
 - Privacy keys: the camera key said "not installed" after `sudo make privacy` until the shell restarted; both keys now send a full notification ("Microphone off", "Camera off") instead of a short popup
