@@ -1,7 +1,7 @@
 // App launcher and power menu (same window, two modes).
-//   apps:  fuzzy search over installed .desktop apps; most used first.
-//          No match + Enter runs the text as a command in the terminal.
-//   power: lock, suspend, log out, reboot, shut down.
+//   apps:  fuzzy search over installed .desktop apps; most used first; lock and suspend too.
+//          No match + Enter runs the text as a command in the terminal (only here).
+//   power: lock, suspend, log out, reboot, shut down. The last three take a second Enter.
 //   clip:  clipboard history (cliphist), newest first. Enter copies the entry
 //          back to the clipboard; Shift+Delete forgets it.
 import QtQuick
@@ -29,6 +29,8 @@ PanelWindow {
 
     property var results: []
     property int selected: 0
+    property string armed: ""        // id of the action waiting for its confirming Enter
+    onSelectedChanged: armed = ""
     readonly property int maxRows: 8
     readonly property int rowHeight: 54
 
@@ -36,9 +38,10 @@ PanelWindow {
     readonly property var powerActions: [
         { id: "power:lock",     name: "Lock",      desc: "lock screen",            icon: "system-lock-screen", cmd: ["loginctl", "lock-session"] },
         { id: "power:suspend",  name: "Suspend",   desc: "lock and sleep",      icon: "system-suspend",     cmd: ["systemctl", "suspend"] },
-        { id: "power:logout",   name: "Log out",   desc: "leave hyprland",      icon: "system-log-out",     cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"] },
-        { id: "power:reboot",   name: "Reboot",    desc: "systemctl reboot",    icon: "system-reboot",      cmd: ["systemctl", "reboot"] },
-        { id: "power:poweroff", name: "Shut down", desc: "systemctl poweroff",  icon: "system-shutdown",    cmd: ["systemctl", "poweroff"], danger: true }
+        // confirm: open apps are lost, so only from the power menu and only on a second Enter
+        { id: "power:logout",   name: "Log out",   desc: "leave hyprland",      icon: "system-log-out",     cmd: ["hyprctl", "dispatch", "hl.dsp.exit()"], confirm: true },
+        { id: "power:reboot",   name: "Reboot",    desc: "systemctl reboot",    icon: "system-reboot",      cmd: ["systemctl", "reboot"], confirm: true },
+        { id: "power:poweroff", name: "Shut down", desc: "systemctl poweroff",  icon: "system-shutdown",    cmd: ["systemctl", "poweroff"], confirm: true, danger: true }
     ]
 
     function appEntries() {
@@ -73,15 +76,18 @@ PanelWindow {
         const text = line.slice(tab + 1)
         const bin = text.match(/^\[\[ binary data (\S+ \S+) (\S+) ?(\S*) \]\]$/)
         return bin
-            ? { id: "clip:" + line.slice(0, tab), name: "image · " + bin[2] + (bin[3] ? " " + bin[3] : ""), desc: bin[1].toLowerCase(), icon: "image-x-generic", clip: line }
-            : { id: "clip:" + line.slice(0, tab), name: text.replace(/\s+/g, " ").trim().slice(0, 200), desc: "", icon: "edit-paste", clip: line }
+            ? { id: "clip:" + line.slice(0, tab), name: "image · " + bin[2] + (bin[3] ? " " + bin[3] : ""), desc: bin[1].toLowerCase(), icon: "image-x-generic", clip: true }
+            : { id: "clip:" + line.slice(0, tab), name: text.replace(/\s+/g, " ").trim().slice(0, 200), desc: "", icon: "edit-paste", clip: true }
     }
+    // cliphist reads the numeric id before the tab; the preview text never goes into a command line
+    function clipRef(item) { return item.id.slice(5) + "\t" }
 
     Process {
         id: clipList
         command: ["cliphist", "list"]
         stdout: StdioCollector {
             onStreamFinished: {
+                if (!win.visible || LauncherState.mode !== "clip") return   // closed meanwhile: keep nothing
                 win.clips = text.split("\n").map(win.clipEntry).filter(e => e !== null && e.name !== "")
                 win.refresh()
             }
@@ -94,12 +100,25 @@ PanelWindow {
         clipList.running = true
     }
 
+    // the row goes only once cliphist really deleted the entry
+    Process {
+        id: clipDelete
+        property string itemId: ""
+        onExited: code => {
+            if (code === 0) {
+                win.clips = win.clips.filter(c => c.id !== itemId)
+                win.refresh()
+            } else {
+                Quickshell.execDetached(["notify-send", "-a", "Clipboard", "Entry not forgotten", "cliphist delete failed (exit " + code + ")."])
+            }
+        }
+    }
     function forgetClip() {
         const item = results[selected]
-        if (!item || !item.clip) return
-        Quickshell.execDetached(["sh", "-c", 'printf "%s\\n" "$1" | cliphist delete', "sh", item.clip])
-        clips = clips.filter(c => c.id !== item.id)
-        refresh()
+        if (!item || !item.clip || clipDelete.running) return
+        clipDelete.itemId = item.id
+        clipDelete.command = ["sh", "-c", 'printf "%s\\n" "$1" | cliphist delete', "sh", clipRef(item)]
+        clipDelete.running = true
     }
 
     function refresh() {
@@ -110,7 +129,7 @@ PanelWindow {
             selected = 0
             return
         }
-        const pool = LauncherState.mode === "power" ? powerActions : appEntries().concat(powerActions)
+        const pool = LauncherState.mode === "power" ? powerActions : appEntries().concat(powerActions.filter(a => !a.confirm))
         const counts = LauncherState.counts
         results = pool
             .map(it => ({ it: it, s: score(it, q) }))
@@ -119,18 +138,24 @@ PanelWindow {
                             || a.it.name.localeCompare(b.it.name))
             .map(x => x.it)
         selected = 0
+        armed = ""
     }
 
     function launch() {
         const item = results[selected]
         const q = input.text.trim()
+        if (item && item.confirm && armed !== item.id) {
+            armed = item.id               // first Enter (or click) only asks
+            return
+        }
+        const mode = LauncherState.mode
         LauncherState.close()
         if (item && item.clip) {
-            Quickshell.execDetached(["sh", "-c", 'printf "%s\\n" "$1" | cliphist decode | wl-copy', "sh", item.clip])
+            Quickshell.execDetached(["sh", "-c", 'printf "%s\\n" "$1" | cliphist decode | wl-copy', "sh", clipRef(item)])
             return
         }
         if (!item) {
-            if (q !== "" && LauncherState.mode !== "clip")
+            if (q !== "" && mode === "apps")
                 Quickshell.execDetached([Theme.terminal, "-e", "sh", "-c", q + "; exec \"${SHELL:-sh}\""])
             return
         }
@@ -145,7 +170,14 @@ PanelWindow {
     }
 
     onVisibleChanged: {
-        if (!visible) return
+        if (!visible) {
+            // nothing from the clipboard stays in memory behind a closed launcher
+            clips = []
+            results = []
+            input.text = ""
+            armed = ""
+            return
+        }
         input.text = ""
         if (LauncherState.mode === "clip") loadClips()
         refresh()
@@ -234,7 +266,9 @@ PanelWindow {
                     Keys.onPressed: event => {
                         const ctrl = event.modifiers & Qt.ControlModifier
                         if (event.key === Qt.Key_Escape) LauncherState.close()
-                        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) win.launch()
+                        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            if (!event.isAutoRepeat) win.launch()   // a held Enter confirms nothing
+                        }
                         else if (event.key === Qt.Key_Down || (ctrl && (event.key === Qt.Key_J || event.key === Qt.Key_N)))
                             win.selected = Math.min(win.selected + 1, win.results.length - 1)
                         else if (event.key === Qt.Key_Up || (ctrl && (event.key === Qt.Key_K || event.key === Qt.Key_P)))
@@ -309,6 +343,7 @@ PanelWindow {
                         Text {
                             width: parent.width
                             elide: Text.ElideRight
+                            textFormat: Text.PlainText   // clipboard text and app names are not markup
                             text: row.modelData.name
                             color: row.modelData.danger && row.sel ? Theme.danger : Theme.fg
                             font { family: Theme.font; pixelSize: 15; letterSpacing: 0.5 }
@@ -317,6 +352,7 @@ PanelWindow {
                             width: parent.width
                             visible: text !== ""
                             elide: Text.ElideRight
+                            textFormat: Text.PlainText
                             text: row.modelData.desc
                             color: Theme.mute
                             font { family: Theme.font; pixelSize: 11; letterSpacing: 1 }
@@ -325,8 +361,8 @@ PanelWindow {
                     Text {
                         visible: row.sel
                         anchors { right: parent.right; rightMargin: 22; verticalCenter: parent.verticalCenter }
-                        text: "⏎"
-                        color: Theme.dim
+                        text: win.armed === row.modelData.id ? "⏎ again: " + row.modelData.name.toLowerCase() : "⏎"
+                        color: win.armed === row.modelData.id ? Theme.danger : Theme.dim
                         font { family: Theme.font; pixelSize: 12 }
                     }
                     MouseArea {
@@ -340,8 +376,11 @@ PanelWindow {
                 Text {
                     visible: list.count === 0
                     x: 22; y: 22
+                    textFormat: Text.PlainText
                     text: LauncherState.mode === "clip" ? (input.text === "" ? "clipboard history is empty" : "no match")
-                        : input.text === "" ? "nothing here" : "no match · ⏎ runs \"" + input.text + "\" in " + Theme.terminal
+                        : input.text === "" ? "nothing here"
+                        : LauncherState.mode === "apps" ? "no match · ⏎ runs \"" + input.text + "\" in " + Theme.terminal
+                        : "no match"
                     color: Theme.mute
                     font { family: Theme.font; pixelSize: 12; letterSpacing: 2 }
                 }

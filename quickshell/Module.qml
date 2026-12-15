@@ -34,6 +34,7 @@ Item {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
             text: mod.value
             color: mod.hot ? Theme.danger : mod.accent ? Theme.accent : (ma.containsMouse && mod.clickable ? Theme.accent : Theme.fg)
             font { family: Theme.font; pixelSize: 12; letterSpacing: 1.5 }

@@ -23,18 +23,21 @@ Singleton {
     // per input, not gated on all being ready: one input still starting must not hide another live one
     readonly property bool anyLive: sources.some(n => n.ready && !n.audio.muted)
     property bool micOff: false
-    property bool synced: false
+    property bool synced: false          // micOff read back, or set by a press: never read back after that
+    property bool readBack: false        // micOff came from PipeWire at start: we don't know which inputs
     property var mutedByUs: []           // node ids muted by the switch, unmuted again by it
 
-    // on | off | partial (blocked, a video device still there) | none (no camera)
-    // | missing (helper not installed) | busy (in use, could not switch off) | "" (not read yet)
+    // on | off | partial (blocked, but the driver or a video device is still there) | none (no camera)
+    // | missing (helper not installed) | busy (in use, could not switch off) | "" (unknown: not read,
+    // or the last read failed)
     property string cam: ""
     readonly property bool camShown: cam !== "" && cam !== "missing"
 
     PwObjectTracker { objects: p.sources }
 
-    onReadyChanged: if (ready && !synced) { synced = true; micOff = !anyLive }
-    onAnyLiveChanged: if (micOff && anyLive) Qt.callLater(muteAll)     // deferred: muting changes anyLive itself
+    onReadyChanged: if (ready && !synced) { synced = true; micOff = !anyLive; readBack = micOff }
+    // deferred (muting changes anyLive itself), and checked again: the mic may be on by then
+    onAnyLiveChanged: if (micOff && anyLive) Qt.callLater(() => { if (p.micOff) p.muteAll() })
 
     // no bar module (ADR-0012): each switch says what it did in a full notification
     function say(summary, body, critical) {
@@ -52,6 +55,7 @@ Singleton {
     }
 
     function toggleMic() {
+        synced = true                    // a press wins over the state read back later at start
         if (!micOff) {
             micOff = true
             muteAll()
@@ -59,11 +63,13 @@ Singleton {
             return
         }
         micOff = false
-        // muted before this shell started (read back at start): we don't know which, so unmute all
-        const all = mutedByUs.length === 0
+        // muted before this shell started (read back at start): we don't know which, so unmute all;
+        // otherwise only the ones this switch muted (an input muted elsewhere stays muted)
+        const all = readBack
         for (const s of sources)
             if (s.ready && (all || mutedByUs.includes(s.id))) s.audio.muted = false
         mutedByUs = []
+        readBack = false
         say("Microphone on", "Microphones are unmuted.")
     }
 
@@ -80,7 +86,14 @@ Singleton {
             return
         }
         if (cam === "none") { say("No camera", "There is no camera to switch."); return }
-        camProc.command = ["pkexec", helper, cam === "on" || cam === "busy" ? "off" : "on"]
+        // only a known state switches: an unknown one must never turn the camera on.
+        // partial = blocked: "on" lifts the block, and polkit asks for the password first.
+        const verb = { on: "off", off: "on", partial: "on" }[cam]
+        if (!verb) {
+            say("Camera not switched", "Its state could not be read (" + (cam || "unknown") + "). Nothing was changed.", true)
+            return
+        }
+        camProc.command = ["pkexec", helper, verb]
         camProc.running = true
     }
 
@@ -96,7 +109,10 @@ Singleton {
         onExited: code => {
             const s = out.text.trim()
             const verb = camProc.command[0] === "pkexec" ? camProc.command[2] : ""
-            if (["on", "off", "partial", "none", "missing", "busy"].includes(s)) p.cam = s
+            const known = ["on", "off", "partial", "none", "missing", "busy"].includes(s)
+            // a status read counts only when it exited cleanly; never keep an old value as if fresh
+            if (verb === "") p.cam = code === 0 && known ? s : ""
+            else if (known) p.cam = s
             if (verb === "" && p.switchPending) {
                 p.switchPending = false
                 p.switchCam()
@@ -110,7 +126,8 @@ Singleton {
             else if (code !== 0)
                 p.say("Camera not switched " + verb,
                       s === "busy" ? "The camera is in use. Close the app using it and try again."
-                    : code === 126 || code === 127 ? "Not authorised. Is the polkit rule installed (sudo make privacy)?"
+                    : code === 126 ? "Not authorised (no password given, or the polkit rule is missing: sudo make privacy)."
+                    : code === 127 ? "pkexec could not run the switch (sudo make privacy)."
                     : "The switch failed (exit " + code + ").")
         }
     }

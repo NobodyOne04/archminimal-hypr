@@ -25,9 +25,12 @@ Scope {
     property int failCount: 0          // bumped on every failure, drives the shake
 
     function lockNow() {
+        // locking again (before sleep, idle lock) drops a draft someone left typed in
+        password = ""
+        pending = ""
+        LauncherState.close()            // no clipboard list or search left open under the lock
         if (sessionLock.locked)
             return
-        password = ""
         failed = false
         busy = false
         sessionLock.locked = true
@@ -42,6 +45,14 @@ Scope {
         if (!pam.start())
             fail("pam unavailable")
     }
+
+    // a typed but unsent password must not wait for the next person at the keyboard
+    Timer {
+        id: draftTimer
+        interval: 60000
+        onTriggered: if (!session.busy) session.password = ""
+    }
+    onPasswordChanged: if (password !== "") draftTimer.restart()
 
     function fail(message) {
         busy = false
@@ -82,6 +93,7 @@ Scope {
         }
 
         onCompleted: result => {
+            session.pending = ""           // also when PAM succeeded without asking
             if (result === PamResult.Success) {
                 session.busy = false
                 session.password = ""

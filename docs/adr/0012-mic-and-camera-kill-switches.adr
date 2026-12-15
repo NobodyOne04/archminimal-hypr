@@ -21,24 +21,35 @@ the first piece of the repo that installs something as root.
     loading, also for hot-plugged USB cameras; survives reboot), then `modprobe -r uvcvideo`. If the
     driver is in use it removes the file again, prints `busy`, exits non-zero.
   - `on`: removes the file, `modprobe uvcvideo`.
-  - `status`: `off` (file present), `on` (driver loaded), `none` (no file, not loaded, no `/dev/video*`).
-- **Polkit**: `/etc/polkit-1/rules.d/50-archminimal-camera.rules`: subject in group `wheel` and
-  `action.id == "org.freedesktop.policykit.exec"` with `program == "/usr/local/bin/archminimal-camera"`
-  → `YES` (no password). Nothing else is allowed.
+  - `status`: `off` (file present, driver not loaded, no `/dev/video*`), `partial` (file present, but the
+    driver or a video device is still there), `on` (no file; driver loaded or a device present), `none`.
+  - Exactly one argument; `on` and `off` hold a lock (`flock`), so two presses can't interleave. `off`
+    never removes a block that was there before it ran; `on` fails if the module exists but won't load.
+- **Polkit** (changed 2026-12-16, security review): one action per verb in
+  `/usr/share/polkit-1/actions/org.archminimal.camera.policy` (`org.archminimal.camera.off` / `.on`,
+  picked by pkexec through the `exec.path` + `exec.argv1` annotations), and
+  `/etc/polkit-1/rules.d/50-archminimal-camera.rules`: for a local, active `wheel` subject `off` → `YES`
+  (no password), `on` → `AUTH_SELF` (their own password, every time, not kept). Any other pkexec run
+  of the helper → `NO`. Before, one rule let any process in the session run `on` without a password,
+  so an app could undo "off" by itself; the verb can't be checked from `command_line`, which pkexec
+  documents as unsafe for security decisions.
 - **Install**: new `make privacy` target (sudo, asks first; in `make help` and README). `make install`
   stays rootless ([0008](0008-install-by-symlinks-with-backup-ledger.adr)). `make check` reports whether
   helper and rule are installed. Not linked: copied, so a user-writable checkout can't change what root runs.
-- **Shell**: `Privacy.qml` runs `status` once at start and after each toggle, no polling
+- **Shell**: `Privacy.qml` runs `status` once at start, before each toggle and after it, no polling
   ([0004](0004-light-by-design.adr)). Toggle: `Quickshell.execDetached`/`Process` with
   `["pkexec", "/usr/local/bin/archminimal-camera", "off"]`; on failure a notification says why
-  (e.g. "camera in use"). Helper missing → camera part hidden.
+  (e.g. "camera in use"). Helper missing → camera part hidden. Only a fresh, cleanly read state switches
+  (`on` → off, `off` / `partial` → on); an unknown one changes nothing and says so. A press before the
+  inputs are ready wins over the mic state read back at start.
 - **No bar module** (changed 2026-11-18, before the first merge): the switches live on keys only. Each switch
   sends a full notification in plain words ("Microphone off", "Camera off", "No camera", …), kept in the
   notification center ([0011](0011-notification-center.adr)) like any other.
 - **Keys / IPC**: `Super+Shift+M` mic, `Super+Shift+C` camera (no clashes;
   [0009](0009-keys-described-and-listed-live.adr)); IPC `privacy mic | cam | status`.
 - **Consequences**: + camera off holds against every app and across reboots; mic switch is instant.
-  − needs a one-time `sudo make privacy`; a root-run helper becomes part of the attack surface (kept to
+  − needs a one-time `sudo make privacy` (again after this change); turning the camera on asks for the
+  password; a root-run helper becomes part of the attack surface (kept to
   three fixed verbs, no arguments passed through); only `uvcvideo` cameras are covered (not e.g. Intel
   IPU6 MIPI cameras); turning the camera off fails while an app uses it.
 

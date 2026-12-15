@@ -12,6 +12,7 @@ Item {
     Text {
         id: kText
         anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText   // SSIDs and device names come from outside
         text: parent.k
         color: Theme.mute
         font { family: Theme.font; pixelSize: 11; letterSpacing: 1 }
@@ -19,6 +20,7 @@ Item {
     Text {
         id: vText
         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+        textFormat: Text.PlainText
         text: parent.v
         color: parent.vColor
         font { family: Theme.font; pixelSize: 11; letterSpacing: 1 }
