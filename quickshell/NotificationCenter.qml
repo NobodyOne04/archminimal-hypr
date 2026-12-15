@@ -182,6 +182,7 @@ PanelWindow {
                                 id: appText
                                 width: parent.width - 60
                                 elide: Text.ElideRight
+                                textFormat: Text.PlainText   // set by the sending app
                                 text: row.e.app.toLowerCase() + " · " + nc.ago(row.e.time, clock.date)
                                 color: row.e.critical ? Theme.danger : Theme.mute
                                 font { family: Theme.font; pixelSize: 10; letterSpacing: 2 }
@@ -230,6 +231,7 @@ PanelWindow {
                                 model: row.buttons
                                 Text {
                                     required property var modelData
+                                    textFormat: Text.PlainText
                                     text: "› " + modelData.text.toLowerCase()
                                     color: btn.containsMouse ? Theme.accent : Theme.fg
                                     font { family: Theme.font; pixelSize: 11; letterSpacing: 1.5 }

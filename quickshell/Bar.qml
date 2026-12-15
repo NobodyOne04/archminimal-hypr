@@ -10,6 +10,7 @@ import Quickshell.Bluetooth
 PanelWindow {
     id: bar
     required property var modelData
+    readonly property var monitor: Hyprland.monitorFor(modelData)
 
     screen: modelData
     anchors { top: true; left: true; right: true }
@@ -51,13 +52,16 @@ PanelWindow {
             }
         }
 
-        Workspaces { anchors.verticalCenter: parent.verticalCenter }
+        Workspaces { anchors.verticalCenter: parent.verticalCenter; monitor: bar.monitor }
 
+        // the focused window's title only on the focused monitor: a projector shows nothing private
         Text {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, 420)
             elide: Text.ElideRight
-            text: ToplevelManager.activeToplevel ? ToplevelManager.activeToplevel.title.toLowerCase() : ""
+            textFormat: Text.PlainText
+            text: bar.monitor && bar.monitor.focused && ToplevelManager.activeToplevel
+                ? ToplevelManager.activeToplevel.title.toLowerCase() : ""
             color: Theme.mute
             font { family: Theme.font; pixelSize: 12; letterSpacing: 1.5 }
         }

@@ -12,7 +12,7 @@ A minimal, lightweight Hyprland desktop for Arch Linux in the same style as the
 - **Notifications**: popups in the same style, drawn by the shell itself (no mako/dunst). Do not disturb on a
   key. A **notification center** keeps this session's notifications: act on them, clear one or all.
 - **Privacy switches**: mute every mic, and turn the camera hard off (its driver unloaded and blocked, so no
-  app can reach it; one-time `make privacy`). Uvcvideo cameras only.
+  app can reach it; one-time `make privacy`). Turning it back on asks for your password. Uvcvideo cameras only.
 - **Clipboard history** (`Super + V`), **screenshot annotation** with satty, **night light** with hyprsunset,
   and a **key cheat sheet** (`Super + /`) read live from Hyprland.
 
@@ -125,8 +125,10 @@ Values turn red past the thresholds in `Theme.qml` (CPU 85 %, memory 85 %, 85 °
 
 Type to fuzzy-search names, descriptions and keywords; matched letters are highlighted by position, apps you
 launch often rise to the top. `↑ ↓` (or `Ctrl + J/K`) select, `Enter` runs, `Tab` completes, `Esc` or a click
-outside closes. If nothing matches, `Enter` runs what you typed as a command in kitty. Terminal apps
-(`Terminal=true`) open in kitty automatically. Power actions are searchable too (`reb` → Reboot).
+outside closes. If nothing matches, `Enter` runs what you typed as a command in kitty (only in the app search,
+never in the power menu). Terminal apps (`Terminal=true`) open in kitty automatically. Lock and suspend are
+searchable too; log out, reboot and shut down live in the power menu (`Super + Shift + E`) and take a second
+`Enter` (a held key doesn't count).
 
 ## Customize
 
@@ -155,7 +157,7 @@ outside closes. If nothing matches, `Enter` runs what you typed as a command in 
 | `make check` | verify tools, fonts, icons, services |
 | `make preview` | open the HTML mock-up |
 | `make install` / `uninstall` | link configs / remove links and restore backups |
-| `make privacy` | install the camera switch (sudo); remove with `sudo rm /usr/local/bin/archminimal-camera /etc/polkit-1/rules.d/50-archminimal-camera.rules` |
+| `make privacy` | install the camera switch (sudo); remove with `sudo rm /usr/local/bin/archminimal-camera /usr/share/polkit-1/actions/org.archminimal.camera.policy /etc/polkit-1/rules.d/50-archminimal-camera.rules` |
 | `make cursor` | build and apply the Arch-logo cursor (hyprcursor theme) |
 | `make status` | what is linked, whether the shell runs |
 | `make reload` / `restart-shell` | reload Hyprland and the shell / only the shell |
@@ -206,7 +208,7 @@ archminimal-hypr/
 ├── preview/index.html        interactive design mock-up
 ├── bin/links.sh              install / uninstall / status of the symlinks
 ├── bin/archminimal-camera    camera switch, run as root via pkexec (make privacy)
-├── privacy/                  its polkit rule
+├── privacy/                  its polkit action (one per verb) and rule
 └── Makefile
 ```
 

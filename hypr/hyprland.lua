@@ -241,13 +241,14 @@ bind(mod .. " + SHIFT + S", "screenshots: region → annotate",
          .. '--output-filename ' .. dir .. '/%Y-%m-%d_%H-%M-%S-edit.png '
          .. '--copy-command wl-copy --early-exit'))
 
--- laptop keys (work while locked too)
+-- laptop keys (work while locked too, except mic mute)
 local held   = { locked = true, repeating = true }
 local locked = { locked = true }
 bind("XF86AudioRaiseVolume",  "media: volume up",        run("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), held)
 bind("XF86AudioLowerVolume",  "media: volume down",      run("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      held)
 bind("XF86AudioMute",         "media: mute",             run("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     locked)
-bind("XF86AudioMicMute",      "media: mute mic",         run("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   locked)
+-- not while locked: a toggle there could unmute the mic for someone at the keyboard
+bind("XF86AudioMicMute",      "media: mute mic",         run("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"))
 bind("XF86MonBrightnessUp",   "media: brightness up",    run("brightnessctl -e4 -n2 set 5%+"),                  held)
 bind("XF86MonBrightnessDown", "media: brightness down",  run("brightnessctl -e4 -n2 set 5%-"),                  held)
 bind("XF86AudioPlay",         "media: play / pause",     run("playerctl play-pause"), locked)

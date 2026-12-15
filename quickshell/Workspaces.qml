@@ -9,7 +9,10 @@ Row {
     id: ws
     spacing: 4
 
-    readonly property int activeId: Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1
+    // this bar's monitor (Hyprland.monitorFor its screen): each bar marks the workspace shown on its
+    // own monitor, not the globally focused one; none while a monitor is still being set up
+    property var monitor: null
+    readonly property int activeId: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : -1
     readonly property var existing: Hyprland.workspaces.values.map(w => w.id).filter(id => id > 0)
     readonly property var slots: {
         const ids = new Set(existing)

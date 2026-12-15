@@ -1,10 +1,12 @@
 #!/bin/sh
-# Camera kill switch (ADR-0012). Installed root-owned to /usr/local/bin by `make privacy`;
-# a polkit rule lets wheel run it, and only it, through pkexec without a password.
+# Camera kill switch (ADR-0012). Installed root-owned to /usr/local/bin by `make privacy`.
+# Polkit (privacy/): wheel may run `off` without a password; `on` asks for your password
+# every time, so no app in the session can turn the camera back on by itself.
 #
 #   archminimal-camera off     block the uvcvideo driver (also on hotplug and after reboot), unload it
 #   archminimal-camera on      unblock and load it
-#   archminimal-camera status  off | on | partial (blocked, but a video device is still there) | none
+#   archminimal-camera status  off | on | partial (blocked, but the driver or a video device is
+#                              still there) | none
 #
 # Takes exactly one of these words; anything else is refused.
 set -eu
@@ -13,30 +15,45 @@ CONF=/etc/modprobe.d/archminimal-camera.conf
 MOD=uvcvideo
 
 video_devices() { for d in /dev/video*; do [ -e "$d" ] && return 0; done; return 1; }
+loaded() { [ -d "/sys/module/$MOD" ]; }
 
 status() {
     if [ -e "$CONF" ]; then
-        if video_devices; then echo partial; else echo off; fi
-    elif [ -d "/sys/module/$MOD" ] || video_devices; then echo on
+        # "off" only when nothing is left: blocked, driver gone, no video device
+        if loaded || video_devices; then echo partial; else echo off; fi
+    elif loaded || video_devices; then echo on
     else echo none
     fi
 }
 
-case "${1:-}" in
+[ $# -eq 1 ] || { echo "usage: archminimal-camera on | off | status" >&2; exit 2; }
+
+root_locked() {
+    [ "$(id -u)" -eq 0 ] || { echo "needs root (run through pkexec)" >&2; exit 1; }
+    exec 9>/run/archminimal-camera.lock   # one switch at a time
+    flock 9
+}
+
+case "$1" in
     status) status ;;
     off)
-        [ "$(id -u)" -eq 0 ] || { echo "needs root (run through pkexec)" >&2; exit 1; }
+        root_locked
+        had_block=0; [ -e "$CONF" ] && had_block=1
         echo "install $MOD /bin/false   # archminimal camera switch: off (ADR-0012)" > "$CONF"
-        if [ -d "/sys/module/$MOD" ] && ! modprobe -r "$MOD" 2>/dev/null; then
-            rm -f "$CONF"
+        if loaded && ! modprobe -r "$MOD" 2>/dev/null; then
+            [ "$had_block" -eq 1 ] || rm -f "$CONF"   # never lift a block that was there before
             echo busy
             exit 1
         fi
         status ;;
     on)
-        [ "$(id -u)" -eq 0 ] || { echo "needs root (run through pkexec)" >&2; exit 1; }
+        root_locked
         rm -f "$CONF"
-        modprobe "$MOD" 2>/dev/null || true      # no uvc camera = nothing to load, still "on"
+        # no uvcvideo module in this kernel = nothing to load ("none"); a module that fails to load is an error
+        if ! modprobe "$MOD" 2>/dev/null && modinfo "$MOD" >/dev/null 2>&1; then
+            echo failed
+            exit 1
+        fi
         status ;;
     *)
         echo "usage: archminimal-camera on | off | status" >&2

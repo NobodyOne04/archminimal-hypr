@@ -1,9 +1,14 @@
-// Camera kill switch (ADR-0012): local, active wheel users may run the switch, and only it,
-// without a password. Installed by `make privacy`.
+// Camera kill switch (ADR-0012), installed by `make privacy` with org.archminimal.camera.policy.
+// Local, active wheel users: "off" without a password; "on" with their own password, every time
+// (AUTH_SELF, not _KEEP), so an app in the session cannot turn the camera back on unnoticed.
+// Any other pkexec run of the helper (no verb, `status`, extra words) is refused.
 polkit.addRule(function (action, subject) {
+    var wheel = subject.isInGroup("wheel") && subject.local && subject.active;
+    if (action.id == "org.archminimal.camera.off")
+        return wheel ? polkit.Result.YES : polkit.Result.NO;
+    if (action.id == "org.archminimal.camera.on")
+        return wheel ? polkit.Result.AUTH_SELF : polkit.Result.NO;
     if (action.id == "org.freedesktop.policykit.exec" &&
-        action.lookup("program") == "/usr/local/bin/archminimal-camera" &&
-        subject.isInGroup("wheel") && subject.local && subject.active) {
-        return polkit.Result.YES;
-    }
+        action.lookup("program") == "/usr/local/bin/archminimal-camera")
+        return polkit.Result.NO;
 });

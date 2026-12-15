@@ -31,9 +31,10 @@ deps: ## Install all packages (asks for sudo; everything is in the official repo
 services: ## Enable bluetooth and power profiles (asks for sudo)
 	sudo systemctl enable --now bluetooth.service power-profiles-daemon.service
 
-privacy: ## Install the camera kill switch: root helper + polkit rule (asks for sudo; ADR-0012)
+privacy: ## Install the camera kill switch: root helper + polkit action and rule (asks for sudo; ADR-0012)
 	@# copied, not linked: a user-writable checkout must not change what root runs
 	sudo install -D -o root -g root -m 755 bin/archminimal-camera /usr/local/bin/archminimal-camera
+	sudo install -D -o root -g root -m 644 privacy/org.archminimal.camera.policy /usr/share/polkit-1/actions/org.archminimal.camera.policy
 	sudo install -D -o root -g root -m 644 privacy/50-archminimal-camera.rules /etc/polkit-1/rules.d/50-archminimal-camera.rules
 	@echo "Done. 'make restart-shell' to pick it up."
 

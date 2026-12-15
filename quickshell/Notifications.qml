@@ -135,6 +135,7 @@ Scope {
                         Text {
                             width: parent.width
                             elide: Text.ElideRight
+                            textFormat: Text.PlainText   // set by the sending app
                             text: card.e.app.toLowerCase()
                             color: card.critical ? Theme.danger : Theme.mute
                             font { family: Theme.font; pixelSize: 10; letterSpacing: 2 }
@@ -169,6 +170,7 @@ Scope {
                                 model: card.buttons
                                 Text {
                                     required property var modelData
+                                    textFormat: Text.PlainText
                                     text: "› " + modelData.text.toLowerCase()
                                     color: btn.containsMouse ? Theme.accent : Theme.fg
                                     font { family: Theme.font; pixelSize: 11; letterSpacing: 1.5 }

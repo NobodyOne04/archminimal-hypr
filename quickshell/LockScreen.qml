@@ -207,6 +207,7 @@ Item {
                 enabled: !root.lock.busy
                 echoMode: TextInput.Password
                 passwordCharacter: "•"
+                passwordMaskDelay: 0     // never show the last typed character
                 horizontalAlignment: TextInput.AlignHCenter
                 color: root.fg
                 selectionColor: root.accent
@@ -228,6 +229,7 @@ Item {
                     }
                 }
                 onAccepted: root.lock.submit()
+                Keys.onEscapePressed: root.lock.password = ""   // drop the draft
             }
             Text {
                 anchors.centerIn: parent
