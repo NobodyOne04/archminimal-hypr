@@ -35,6 +35,9 @@ real hardware. Features, keys and modules: `README.md`. The login greeter is a s
 - `docs/adr/`: decision records (`NNNN-*.adr`, index `README.md`); read the one for a decision before changing it.
 
 ## Conventions
+- Root runs code only from a root-owned checkout (archminimal-setup ADR-0013): as root every target stops
+  on a checkout (or a folder above it) anyone else could change, or that has a symlink; a target that calls
+  `sudo` as the user goes into `SUDO_TARGETS`. CI runs as a normal user, so it isn't affected.
 - Hyprland is configured in **Lua** (`hl.config`, `hl.bind`, `hl.dsp.*`), not hyprlang. Dispatch from
   shell/conf files with `hyprctl dispatch 'hl.dsp.…'`.
 - Commands from QML: `Quickshell.execDetached([...])` with an argument array; user text goes in as `"$1"`
