@@ -16,6 +16,7 @@
 - `CLAUDE.md`: how to work on this repo with Claude Code
 
 ### Changed
+- Every target run as root, and `make deps`, `services` and `privacy`, stop on a checkout anyone but root could change (archminimal-setup ADR-0013)
 - Renamed `hyprland` → `archminimal-hypr` (on GitHub: history kept, old URLs redirect); README clone path
   and file tree follow
 - Apache-2.0 license: LICENSE file, linked from the README

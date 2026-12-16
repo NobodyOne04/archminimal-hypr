@@ -39,15 +39,19 @@ desktop.
 ## Install
 
 As part of the whole setup, [`archminimal-setup`](https://github.com/NobodyOne04/archminimal-setup)'s `make all`
-does this. On its own:
+does this. On its own, from a checkout only root can change (`deps`, `services` and `privacy` call sudo,
+and stop in a clone you own: [ADR-0013 in archminimal-setup](https://github.com/NobodyOne04/archminimal-setup/blob/main/docs/adr/0013-root-runs-only-root-owned-checkouts.adr)):
 
 ```bash
-git clone git@github.com:NobodyOne04/archminimal-hypr.git ~/projects/archminimal-hypr && cd ~/projects/archminimal-hypr
+sudo sh -c 'umask 022 && git clone https://github.com/NobodyOne04/archminimal-hypr.git /opt/archminimal-hypr' && cd /opt/archminimal-hypr
 make deps       # pacman packages (all official repos) + enables bluetooth and power-profiles-daemon
 make check      # verifies tools, fonts, icon theme and services
 make install    # symlinks configs into ~/.config; anything already there is backed up
 make privacy    # optional, sudo: the camera kill switch (root helper + polkit rule)
 ```
+
+To edit the desktop live, `make install` in your own clone (`~/projects/archminimal-hypr`) points the links
+at it; `make install` in root's checkout (or `make -C /opt/archminimal/archminimal-setup desktop`) points them back.
 
 Then log in to Hyprland (from the [archminimal greeter](https://github.com/NobodyOne04/archminimal-greeter) or any login manager), or run
 `make reload` if you are already in it.
