@@ -1,10 +1,12 @@
 // Session lock: the same screen as the login greeter (../../archminimal-greeter/greeter),
 // drawn on every monitor through ext-session-lock and unlocked with PAM.
 //
-//   qs -c archminimal ipc call lock lock      (hypridle's lock_cmd)
+//   qs -c archminimal ipc call lock lock      (through bin/archminimal-lock, ADR-0013)
+//   qs -c archminimal ipc call lock isSecure  true once every screen is covered
 //
 // If quickshell dies while locked the session stays locked (Hyprland shows its
-// fallback screen); restart with `qs -c archminimal` and it locks again.
+// fallback screen); archminimal-supervise starts it again, and logind's LockedHint,
+// set here once the lock is secure, makes the new one lock at once.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -34,6 +36,20 @@ Scope {
         failed = false
         busy = false
         sessionLock.locked = true
+    }
+
+    // logind's LockedHint mirrors the lock, for a shell started again while locked (ADR-0013)
+    function setHint(on) {
+        Quickshell.execDetached(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                                 "org.freedesktop.login1.Session", "SetLockedHint", "b", on ? "true" : "false"])
+    }
+
+    Process {
+        command: ["loginctl", "show-session", "auto", "-p", "LockedHint", "--value"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: if (text.trim() === "yes") session.lockNow()
+        }
     }
 
     function submit() {
@@ -66,6 +82,7 @@ Scope {
     WlSessionLock {
         id: sessionLock
         locked: false
+        onSecureStateChanged: if (secure) session.setHint(true)
 
         WlSessionLockSurface {
             color: "#28292d"
@@ -99,6 +116,7 @@ Scope {
                 session.password = ""
                 session.failed = false
                 sessionLock.locked = false
+                session.setHint(false)
             } else if (!session.failed) {     // already failed with a reason (unsupported prompt): keep it
                 session.fail("")
             }
@@ -111,5 +129,6 @@ Scope {
         target: "lock"
         function lock(): void { session.lockNow() }
         function isLocked(): bool { return sessionLock.locked }
+        function isSecure(): bool { return sessionLock.secure }
     }
 }

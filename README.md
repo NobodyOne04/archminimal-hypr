@@ -9,6 +9,8 @@ A minimal, lightweight Hyprland desktop for Arch Linux in the same style as the
 - **kitty**: matching palette, quiet tab bar, works on modest (VM) graphics.
 - **Lock & idle**: the login screen's look (Quickshell; hyprlock as the fallback), without its reboot /
   shutdown buttons since your apps are still open; hypridle dims, locks, turns the screen off and suspends.
+  A lock counts only once every screen is covered, nothing suspends before that, and the shell and hypridle
+  are started again if they die; a shell restarted while locked takes the lock back (ADR-0013).
 - **Notifications**: popups in the same style, drawn by the shell itself (no mako/dunst). Do not disturb on a
   key. A **notification center** keeps this session's notifications: act on them, clear one or all.
 - **Privacy switches**: mute every mic, and turn the camera hard off (its driver unloaded and blocked, so no

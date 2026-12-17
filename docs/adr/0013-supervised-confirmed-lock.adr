@@ -1,0 +1,90 @@
+# 0013. Lock screen: supervised, and a lock counts only once every screen is covered
+
+- Status: Accepted (approved by the owner, 2026-12-17)
+- Date: 2026-12-17
+
+The programs behind the lock restart when they die, every way of locking goes through one command
+that waits until the compositor confirms all screens are covered, and nothing suspends before that.
+It closes the lock findings of the security review (`archminimal-sec-check.md`, P2 on
+`hypridle.conf:5`); it builds on [0006](0006-quickshell-lock-screen.adr) and
+[0007](0007-idle-chain-with-hypridle.adr).
+
+## Technical details
+- **Problem today**:
+  - `hypridle` starts once (`hyprland.lua:37`). `Super + L`, `Super + Escape`, the menu's Lock and
+    the 5-minute idle lock all run `loginctl lock-session`, which only hypridle answers: if hypridle
+    has died, nothing locks, idle never locks or suspends, and sleep gets no lock before it.
+  - The shell (`qs -c archminimal`) starts once too. `ipc call lock lock` returns as soon as
+    `locked` is set, not when screens are covered, so hypridle's `|| hyprlock` fallback runs only
+    if the IPC call itself fails. `pidof hyprlock` matches any user's hyprlock.
+  - A restarted shell starts unlocked (`Lock.qml`) and never takes back a lock the compositor still
+    holds, although `Lock.qml`'s comment says it does: the screen stays on Hyprland's solid
+    fallback, with no password field.
+  - `inhibit_sleep = 3` holds suspend only as long as logind's delay allows (`InhibitDelayMaxSec`,
+    5 s by default), and the menu's Suspend runs `systemctl suspend` with no lock first.
+- **Supervision** (`bin/archminimal-supervise`, linked to `~/.local/bin` by `make install`):
+  - `hyprland.lua` starts `archminimal-supervise qs -c archminimal` and
+    `archminimal-supervise hypridle` instead of the two programs.
+  - It runs the program again whenever it exits, after 1 s, doubling to at most 30 s, back to 1 s
+    after a run of a minute or more. Each exit goes to the journal (`logger -t archminimal`).
+  - It stops when the compositor is gone (`hyprctl version` fails), so logging out or a Hyprland
+    crash ends it; nothing is left running for the next login.
+  - The programs stay in the login session (started from Hyprland), which the lock needs for
+    `LockedHint` below.
+  - `make restart-shell` only stops the shell when a supervisor runs (it starts it again), and
+    starts a supervisor otherwise, so there's never a second shell.
+- **One lock command** (`bin/archminimal-lock`, linked to `~/.local/bin`):
+  1. Asks the shell to lock (`qs -c archminimal ipc call lock lock`), then waits up to 3 s for
+     `ipc call lock isSecure` to say `true` (Quickshell's `WlSessionLock.secure`: the compositor
+     confirmed every screen is covered). Exit 0.
+  2. Shell unreachable or not secure in time: starts `hyprlock` unless this user's one runs
+     (`pgrep -u "$UID" -x hyprlock`), and waits up to 3 s for it to stay up. hyprlock can't be
+     asked whether it covers every screen, so this path is best effort; it logs a warning.
+  3. Neither: logs an error and exits 1.
+  - Used by `Super + L`, `Super + Escape` and the menu's Lock directly, so a manual lock no longer
+    needs hypridle; hypridle's `lock_cmd` is `archminimal-lock`. The idle lock and
+    `before_sleep_cmd` stay `loginctl lock-session`, so a lock request from logind still works.
+  - **Suspend**: the menu's Suspend and the 15-minute idle suspend run
+    `archminimal-lock && systemctl suspend`, so there's no suspend without a confirmed lock. If the
+    lock fails, the menu shows "lock failed: not suspending".
+- **`Lock.qml`**:
+  - IPC `isSecure(): bool` returns `sessionLock.secure`.
+  - Once secure, it sets logind's `LockedHint` to true for its session, and to false on unlock:
+    `busctl call org.freedesktop.login1 /org/freedesktop/login1/session/auto
+    org.freedesktop.login1.Session SetLockedHint b true`.
+  - On start, if `loginctl show-session auto -p LockedHint --value` says `yes`, it locks at once.
+    A shell restarted by the supervisor while locked thus takes the lock back
+    (`misc.allow_session_lock_restore = true` lets it), and the password field returns.
+  - The comment is corrected to match.
+- **Restart guard**: `make reload` and `make restart-shell` refuse while locked (as now), and also
+  when the shell doesn't answer IPC but a `qs` process of this user is running: its lock state is
+  unknown. The supervisor restarts the shell through `pkill`, not a second `qs`.
+- **Testing** (on the VM, two monitors): `make lint` (shellcheck, qmllint) in CI; then by hand:
+  - kill hypridle: back within about a second, idle still locks; `Super + L` locks while it's
+    down;
+  - kill the shell while unlocked: the bar comes back; kill it while locked: the solid fallback,
+    then the lock screen within about 2 s, and unlocking works;
+  - stop the shell, then Suspend from the menu: hyprlock locks first, and only then the machine
+    sleeps; with hyprlock missing too, no suspend and the message;
+  - unplug a monitor and plug it back while locked; close the lid; resume;
+  - `make restart-shell` while locked and while the shell hangs: refused.
+- **Consequences**:
+  - **Positive:** a dead hypridle or shell no longer leaves the machine unlockable or unlocked; a
+    lock is reported only once it's real; suspend never runs before the lock.
+  - **Negative:** two small scripts to keep. The hyprlock fallback stays best effort. A shell that
+    crashes on every start shows the solid screen until it's fixed, as before; switching to a text
+    console (`Ctrl + Alt + F2`) to fix it still works. hyprlock doesn't clear `LockedHint` when it
+    unlocks, so after a hyprlock-only lock the next shell start locks again, unasked; never the
+    other way round.
+  - `test/lock-scripts.sh` (run by `make lint`) checks both scripts against stand-ins for `qs`,
+    `hyprlock`, `hyprctl`, `systemctl`, `notify-send`, `logger` and `sleep`.
+
+## Technologies and alternatives
+- Involved: Quickshell `WlSessionLock.secure`, hypridle, hyprlock, logind (`LockedHint`,
+  `busctl`, `loginctl`), `hyprctl`, `logger`.
+- Alternatives:
+  - systemd user services (`Restart=always`): more robust supervision with built-in logs, but they
+    run outside the login session (no `LockedHint` for `session/auto`), keep restarting after
+    logout until a start limit trips, then refuse the next login's start until `reset-failed`.
+  - only fix the IPC result: closes the false "locked" but leaves a dead hypridle with no lock.
+  - hyprlock only: drops the greeter look (0006) and still needs supervision.

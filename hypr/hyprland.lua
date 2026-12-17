@@ -33,8 +33,10 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 -------------------
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd("qs -c archminimal")                       -- bar, launcher, wallpaper
-    hl.exec_cmd("hypridle")                                -- dim, lock, suspend
+    -- both started again if they die (ADR-0013): a dead hypridle or shell must not leave no lock
+    local supervise = os.getenv("HOME") .. "/.local/bin/archminimal-supervise "
+    hl.exec_cmd(supervise .. "qs -c archminimal")          -- bar, launcher, wallpaper, lock screen
+    hl.exec_cmd(supervise .. "hypridle")                   -- dim, lock, suspend
     hl.exec_cmd("systemctl --user start hyprpolkitagent")  -- password prompts for apps
     hl.exec_cmd("hyprsunset")                              -- night light (hyprsunset.conf)
     hl.exec_cmd("wl-paste --type text --watch cliphist store")   -- clipboard history
@@ -165,6 +167,8 @@ local function bind(keys, desc, dsp, opts)
     hl.bind(keys, dsp, o)
 end
 local function run(cmd) return hl.dsp.exec_cmd(cmd) end
+-- locks and waits until every screen is covered (ADR-0013); no hypridle needed
+local lock = os.getenv("HOME") .. "/.local/bin/archminimal-lock"
 
 -- apps & shell
 bind(mod .. " + Return",      "apps: terminal",            run(terminal))
@@ -178,8 +182,8 @@ bind(mod .. " + V",           "apps: clipboard history",   run(qs .. " launcher 
 bind(mod .. " + slash",       "apps: this key list",       run(qs .. " keys toggle"))
 
 -- session & shell
-bind(mod .. " + Escape",      "session: lock",             run("loginctl lock-session"))
-bind(mod .. " + L",           "session: lock",             run("loginctl lock-session"))
+bind(mod .. " + Escape",      "session: lock",             run(lock))
+bind(mod .. " + L",           "session: lock",             run(lock))
 bind(mod .. " + SHIFT + E",   "session: power menu",       run(qs .. " launcher power"))
 bind(mod .. " + SHIFT + B",   "session: hide / show bar",  run(qs .. " bar toggle"))
 bind(mod .. " + N",           "session: hide notification popups", run(qs .. " notifications clear"))
