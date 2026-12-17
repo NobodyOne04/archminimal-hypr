@@ -21,6 +21,8 @@ quickshell              $CONF/quickshell/archminimal
 kitty/kitty.conf        $CONF/kitty/kitty.conf
 fastfetch/config.jsonc  $CONF/fastfetch/config.jsonc
 assets/wallpaper.png    $DATA/archminimal/wallpaper.png
+bin/archminimal-lock      $HOME/.local/bin/archminimal-lock
+bin/archminimal-supervise $HOME/.local/bin/archminimal-supervise
 "
 
 # Links from older versions that no longer exist in the repo

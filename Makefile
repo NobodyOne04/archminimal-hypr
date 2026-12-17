@@ -118,15 +118,20 @@ reload: ## Reload Hyprland and restart the bar/launcher
 	@$(MAKE) --no-print-directory restart-shell
 
 restart-shell: ## Restart only the quickshell bar/launcher
-	@if $(QS) ipc call lock isLocked 2>/dev/null | grep -q true; then \
-		echo "the screen is locked by this shell; unlock first (restarting it would drop the lock screen)"; exit 1; fi
-	-@pkill -f "^$(QS)$$" && sleep 0.3
-	hyprctl dispatch 'hl.dsp.exec_cmd("$(QS)")'
+	@state=$$($(QS) ipc call lock isLocked 2>/dev/null); \
+	if [ "$$state" = true ]; then \
+		echo "the screen is locked by this shell; unlock first (restarting it would drop the lock screen)"; exit 1; fi; \
+	if [ "$$state" != false ] && pgrep -f "^$(QS)$$" >/dev/null; then \
+		echo "the shell runs but doesn't answer: its lock state is unknown, so it stays (make logs)"; exit 1; fi
+	@# its supervisor (ADR-0013) starts it again; without one (an older session), start one
+	@if pgrep -f "archminimal-supervise $(QS)$$" >/dev/null; then pkill -f "^$(QS)$$"; echo "  restarting (supervised)"; \
+	else pkill -f "^$(QS)$$"; sleep 0.3; hyprctl dispatch 'hl.dsp.exec_cmd("'"$$HOME"'/.local/bin/archminimal-supervise $(QS)")'; fi
 
 lint: ## Static checks: shell scripts, JSON, Hyprland config, QML (when tools exist)
-	@bash -n bin/links.sh && sh -n quickshell/scripts/stats.sh && sh -n bin/archminimal-camera && echo "  ok   shell syntax"
-	@if command -v shellcheck >/dev/null; then shellcheck bin/links.sh quickshell/scripts/stats.sh bin/archminimal-camera && echo "  ok   shellcheck"; \
+	@bash -n bin/links.sh && sh -n quickshell/scripts/stats.sh && sh -n bin/archminimal-camera && sh -n bin/archminimal-lock && sh -n bin/archminimal-supervise && echo "  ok   shell syntax"
+	@if command -v shellcheck >/dev/null; then shellcheck bin/links.sh quickshell/scripts/stats.sh bin/archminimal-camera bin/archminimal-lock bin/archminimal-supervise test/lock-scripts.sh && echo "  ok   shellcheck"; \
 	else echo "  skip shellcheck (not installed)"; fi
+	@sh test/lock-scripts.sh
 	@python3 -c 'import json,re; json.loads(re.sub(r"(?m)^\s*//.*$$", "", open("fastfetch/config.jsonc").read()))' && echo "  ok   fastfetch json"
 	@if command -v Hyprland >/dev/null; then Hyprland --verify-config --config hypr/hyprland.lua && echo "  ok   hyprland.lua"; \
 	else echo "  skip hyprland --verify-config (not installed)"; fi

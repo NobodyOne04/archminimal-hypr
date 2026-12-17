@@ -27,6 +27,9 @@ real hardware. Features, keys and modules: `README.md`. The login greeter is a s
 - `cursor/archminimal/`: hyprcursor theme source (SVG + `meta.hl`); `make cursor` builds it into
   `~/.local/share/icons` (a copy, not a link). Only the arrow shapes are drawn; the rest fall back.
 - `bin/links.sh`: install / uninstall / status of the symlinks into `~/.config` (backups in a ledger).
+- `bin/archminimal-lock` (`[suspend]`) and `bin/archminimal-supervise`, linked to `~/.local/bin` (ADR-0013):
+  the one way to lock (waits for `ipc call lock isSecure`), and the restart loop for `qs` and hypridle.
+  `test/lock-scripts.sh` tests both with stand-ins; `make lint` runs it.
 - `bin/archminimal-camera` + `privacy/` (polkit action per verb + rule): the only root piece (ADR-0012). Copied,
   never linked; keep it to fixed verbs (`on | off | status`), no arguments passed through. `off` is free for wheel,
   `on` asks for the password: never authorise on pkexec's `command_line`. Re-run `make privacy` after
@@ -46,7 +49,10 @@ real hardware. Features, keys and modules: `README.md`. The login greeter is a s
   popups exist only while shown. Keep it that way.
 - The lock screen (`Lock.qml`, `LockScreen.qml`, PAM stack `hyprlock`) mirrors the greeter's look, but has
   no reboot/shutdown: apps are open behind it. Don't add actions that work without the password.
-- Restarting quickshell while locked drops the lock screen: `make restart-shell` refuses; keep that check.
+- Restarting quickshell while locked drops the lock screen: `make restart-shell` refuses, also when the
+  shell doesn't answer; keep that check. The shell runs under `archminimal-supervise`: stop it, never start a
+  second `qs`. Locking and suspending go through `archminimal-lock`, never `loginctl lock-session` or a bare
+  `systemctl suspend` from a key or the menu.
 - Look: one cyan accent `#00e5ff`, palette in `Theme.qml`, monospace, corner marks, `sys::` voice.
 - Changes go through `github-flow` (squash only). Anything visual or input-related also needs a try on the
   VM before merging: CI only proves the config parses.

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Keep one piece of the desktop running (ADR-0013): run it again whenever it exits, after 1 s,
+# doubling to 30 s while it keeps failing fast, back to 1 s after a run of a minute or more.
+# Stops once the compositor is gone, so logging out leaves nothing running.
+#   archminimal-supervise <program> [args...]     (started from hyprland.lua)
+set -u
+[ $# -ge 1 ] || { echo "usage: archminimal-supervise <program> [args...]" >&2; exit 2; }
+
+alive() { hyprctl version >/dev/null 2>&1; }
+
+wait=1
+while alive; do
+    start=$(date +%s)
+    "$@"
+    code=$?
+    alive || break
+    [ $(( $(date +%s) - start )) -lt 60 ] || wait=1
+    logger -t archminimal "$1 exited ($code); starting it again in ${wait}s"
+    sleep "$wait"
+    wait=$(( wait * 2 ))
+    [ "$wait" -le 30 ] || wait=30
+done

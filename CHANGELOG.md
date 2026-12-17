@@ -9,6 +9,7 @@
 - Security: the mic switch re-mutes a live input even while another input is still starting; the lock screen gives the password only to a hidden PAM prompt and fails on any other (Codex audit)
 
 ### Added
+- Supervised, confirmed lock (ADR-0013): the shell and hypridle start again if they die, a lock counts only once every screen is covered (hyprlock if the shell can't), suspend never runs before it, and a shell restarted while locked takes the lock back
 - Mic and camera kill switches (`Super + Shift + M` / `C`): mutes every mic; turns the camera hard off by unloading and blocking its driver (`make privacy`, sudo, once)
 - Notification center (`Super + Alt + N`, `ntf` in the bar): this session's notifications, act on them, clear one or all; do not disturb now keeps them there instead of dropping them
 - Arch-logo cursor in the archminimal cyan (hyprcursor theme, `make cursor`)

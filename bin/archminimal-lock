@@ -1,0 +1,49 @@
+#!/bin/sh
+# Lock the session and report success only once it's real (ADR-0013): the shell's lock counts when
+# the compositor confirms every screen is covered; otherwise hyprlock, best effort; otherwise fail.
+#   archminimal-lock            lock (keys, menu, hypridle's lock_cmd)
+#   archminimal-lock suspend    lock, then sleep; never sleeps unlocked
+set -u
+case ${1:-} in
+    "" | suspend) ;;
+    *) echo "usage: archminimal-lock [suspend]" >&2; exit 2 ;;
+esac
+
+# shellcheck disable=SC2329  # called through within3s
+secure() { [ "$(qs -c archminimal ipc call lock isSecure 2>/dev/null)" = true ]; }
+hyprlock_up() { pgrep -u "$(id -u)" -x hyprlock >/dev/null; }
+# up to 3 s
+within3s() {
+    i=0
+    while [ "$i" -lt 30 ]; do
+        "$@" && return 0
+        sleep 0.1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+locked=0
+if qs -c archminimal ipc call lock lock >/dev/null 2>&1 && within3s secure; then
+    locked=1
+else
+    logger -t archminimal "lock: the shell did not confirm the lock; trying hyprlock"
+    hyprlock_up || { hyprlock >/dev/null 2>&1 & }
+    # hyprlock can't be asked whether it covers every screen: it must start and stay up
+    if within3s hyprlock_up && sleep 1 && hyprlock_up; then
+        locked=1
+        logger -t archminimal "lock: hyprlock is up (coverage unconfirmed)"
+    fi
+fi
+
+if [ "$locked" = 0 ]; then
+    logger -p user.err -t archminimal "lock failed${1:+, not suspending}"
+    if [ "${1:-}" = suspend ]; then
+        notify-send -u critical -a Session "Not suspending" "The screen could not be locked."
+    else
+        notify-send -u critical -a Session "Lock failed" "The screen could not be locked."
+    fi
+    exit 1
+fi
+[ "${1:-}" = suspend ] && exec systemctl suspend
+exit 0
