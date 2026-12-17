@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Fixed
+- The root-owned checkout guard no longer lets through a makefile from outside the checkout whose path has a space (`make -f`)
 - Security review: turning the camera on asks for your password (off stays one key), and an unreadable camera state never switches it on; a mic toggle before the inputs are ready is no longer undone, and switching the mic on leaves inputs muted elsewhere alone; the mic key no longer works while locked; a typed but unsent lock-screen password is cleared after a minute, on Escape and when locking again; log out, reboot and shut down only from the power menu and on a second Enter, and an unmatched power-menu search runs nothing; clipboard text no longer goes into command lines, and the list is dropped when the launcher closes; each bar shows the window title and active workspace of its own monitor only; external text (titles, network and device names, notification labels, clipboard) is shown as plain text, never markup
 - The bar's Wi-Fi button opens the frontend of the Wi-Fi service that runs (`nmtui` for NetworkManager, `impala` for iwd, which `make deps` now installs) and says what to enable when neither runs, instead of a terminal that closes at once (Codex audit)
 - Security: the mic switch re-mutes a live input even while another input is still starting; the lock screen gives the password only to a hidden PAM prompt and fails on any other (Codex audit)
